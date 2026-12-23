@@ -86,9 +86,10 @@ body.sheet #sheet{transform:none}body.sheet #shade{opacity:1;pointer-events:auto
   <div id="feed"></div>
 </main>
 <section id="profile" class="view off" style="--x:30px">
+  <button class="close glass" id="back" aria-label="Zurück" hidden></button>
   <div class="av" id="pAv"></div><h2 id="pName"></h2><p id="pHandle" style="color:#8e8e93"></p>
   <div class="stats"><div><b id="sFollowing">0</b>Folge ich</div><div><b id="sFollowers">0</b>Follower</div><div><b id="sLikes">0</b>Likes</div></div>
-  <button class="btn glass" id="edit">Profil bearbeiten</button>
+  <button class="btn glass" id="edit">Profil bearbeiten</button><button class="btn glass" id="pFollow" hidden>Folgen</button>
   <div class="tabs" id="tabs"><button class="on" data-t="mine">Videos</button><button data-t="liked">Gefällt mir</button></div>
   <div class="grid" id="grid"></div>
 </section>
@@ -174,6 +175,7 @@ const P={
  share:'<path d="M12 3v13M7 8l5-5 5 5M5 13v7h14v-7"/>',
  sound:'<path d="M4 9v6h4l5 4V5L8 9zM16 9c1.5 1.5 1.5 4.500 0 6M19 6c3 3 3 9 0 12"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+ more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
  x:'<path d="M6 6l12 12M18 6 6 18"/>',
  play:'<path d="M7 4v16l13-8z"/>'
 };
@@ -251,7 +253,7 @@ onAuthStateChanged(auth,u=>{
   if(!u.isAnonymous&&!registering)checkName();
   onValue(ref(db,"videos"),s=>{videos=s.val()||{};render()},fail);
   onValue(ref(db,"users/"+uid),s=>{me=s.val()||{};render()},fail);
-  onValue(ref(db,"followers/"+uid),s=>$("#sFollowers").textContent=count(s.val()),fail);
+  watchProfile(uid);
 });
 
 /* Slides: werden nur aktualisiert, nicht neu aufgebaut */
@@ -274,12 +276,13 @@ function makeSlide(id){
   const v=videos[id], s=document.createElement("article");
   s.className="slide";s.dataset.id=id;
   s.innerHTML=`<video src="${esc(v.url)}" loop playsinline preload="metadata" muted></video>${icon("play","play")}
-  <div class="meta"><b>@${esc(v.handle)}</b><p>${esc(v.caption)}</p></div>
-  <div class="rail"><button class="av" data-a="follow"></button>
+  <div class="meta"><b data-a="profile">@${esc(v.handle)}</b><p class="cap">${esc(v.caption)}</p></div>
+  <div class="rail"><button class="av" data-a="profile" aria-label="Profil ansehen">${esc((v.handle||"n")[0].toUpperCase())}</button>
   <button data-a="like" aria-label="Gefällt mir">${icon("heart")}<span></span></button>
   <button data-a="comment" aria-label="Kommentare">${icon("chat")}<span></span></button>
   <button data-a="share" aria-label="Teilen">${icon("share")}</button>
-  <button data-a="sound" aria-label="Ton">${icon("sound")}<span></span></button></div>`;
+  <button data-a="sound" aria-label="Ton">${icon("sound")}<span></span></button>
+  ${v.uid===uid?`<button data-a="more" aria-label="Video bearbeiten">${icon("more")}</button>`:""}</div>`;
   s.onclick=e=>{
     const a=e.target.closest("[data-a]")?.dataset.a, vid=s.querySelector("video"), x=videos[id];
     if(!a){ if(vid.paused)start(s); else{vid.pause();s.classList.add("paused")} }
@@ -290,18 +293,19 @@ function makeSlide(id){
       navigator.share?navigator.share(d).catch(()=>{}):navigator.clipboard.writeText(x.url).then(()=>toast("Link kopiert"))
     }
     if(a==="sound"){muted=!muted;$$(".slide video").forEach(n=>n.muted=muted);paint()}
-    if(a==="follow")toggleFollow(x.uid);
+    if(a==="profile")openProfile(x.uid);
+    if(a==="more")editVideo(id);
   };
   observer.observe(s);return s;
 }
 function paint(){
   $$(".slide").forEach(s=>{
     const v=videos[s.dataset.id];if(!v)return;
-    const like=s.querySelector("[data-a=like]"), f=s.querySelector("[data-a=follow]");
+    const like=s.querySelector("[data-a=like]");
+    s.querySelector(".cap").textContent=v.caption||"";
     like.classList.toggle("liked",!!v.likes?.[uid]);
     like.querySelector("span").textContent=count(v.likes);
     s.querySelector("[data-a=sound] span").textContent=muted?"Aus":"An";
-    f.textContent=v.uid===uid||following()[v.uid]?(v.handle||"n")[0].toUpperCase():"+";
   });
 }
 function sync(box,ids){
@@ -318,13 +322,18 @@ function render(){
   const list=sorted().filter(([,v])=>filter==="all"||following()[v.uid]);
   const feed=$("#feed");
   sync(feed,list.map(x=>x[0]));
-  if(!list.length)feed.innerHTML=`<div class="empty">${filter==="all"?"Noch keine Videos. Tippe auf Plus und poste das erste.":"Du folgst noch niemandem mit Videos. Tippe im Feed auf das Plus am Avatar."}</div>`;
-  const all=sorted(), mine=all.filter(([,v])=>v.uid===uid);
-  $("#pName").textContent=me.name||"Noxurify User";
-  $("#pHandle").textContent="@"+handle();
-  $("#pAv").textContent=(me.name||"N")[0].toUpperCase();
-  $("#sFollowing").textContent=count(following());
+  if(!list.length)feed.innerHTML=`<div class="empty">${filter==="all"?"Noch keine Videos. Tippe auf Plus und poste das erste.":"Du folgst noch niemandem mit Videos. Öffne ein Profil und tippe auf Folgen."}</div>`;
+  const target=viewing||uid, own=target===uid, prof=own?me:other;
+  const all=sorted(), mine=all.filter(([,v])=>v.uid===target);
+  const h=prof.handle||mine[0]?.[1].handle||"gast_"+target.slice(0,6).toLowerCase(), name=prof.name||h;
+  $("#pName").textContent=name;
+  $("#pHandle").textContent="@"+h;
+  $("#pAv").textContent=name[0].toUpperCase();
+  $("#sFollowing").textContent=count(prof.following);
   $("#sLikes").textContent=mine.reduce((n,[,v])=>n+count(v.likes),0);
+  $("#back").hidden=$("#tabs [data-t=liked]").hidden=own;
+  $("#edit").hidden=!own;$("#pFollow").hidden=own;
+  $("#pFollow").textContent=following()[target]?"Entfolgen":"Folgen";
   const shown=tab==="mine"?mine:all.filter(([,v])=>v.likes?.[uid]);
   const key=shown.map(x=>x[0]).join(), grid=$("#grid");
   if(grid.dataset.key!==key){
@@ -343,7 +352,7 @@ function go(n){
   }
   pauseAll();resume();
 }
-$("#nHome").onclick=()=>go("home");$("#nProfile").onclick=()=>go("profile");
+$("#nHome").onclick=()=>go("home");$("#nProfile").onclick=()=>openProfile(uid);
 const choose=(box,b)=>[...box.children].forEach(c=>c.classList.toggle("on",c===b));
 $("#filter").onclick=e=>{const b=e.target.closest("button");if(!b)return;choose($("#filter"),b);filter=b.dataset.f;$("#feed").scrollTop=0;render()};
 $("#tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;choose($("#tabs"),b);tab=b.dataset.t;render()};
@@ -352,10 +361,40 @@ $("#found").onclick=$("#grid").onclick=e=>{
   pauseAll();$("#player").classList.add("open");
   const box=$("#player .full");sync(box,[id]);paint();start(box.firstElementChild);
 };
-$("#player .close").onclick=()=>{$("#player").classList.remove("open");pauseAll();$$("#player .slide").forEach(s=>{observer.unobserve(s);s.remove()})};
+$("#player .close").onclick=()=>{closePlayer();resume()};
 
 /* Suche */
-let names={}, picked=null;
+let names={};
+/* Profile und eigene Videos */
+let viewing, other={}, unsubProfile=[], returnTo="home";
+function watchProfile(id){
+  unsubProfile.forEach(f=>f());viewing=id;other={};$("#sFollowers").textContent=0;
+  unsubProfile=[
+    onValue(ref(db,"users/"+id),s=>{other=s.val()||{};render()},fail),
+    onValue(ref(db,"followers/"+id),s=>$("#sFollowers").textContent=count(s.val()),fail)
+  ];
+}
+function closePlayer(){
+  $("#player").classList.remove("open");pauseAll();
+  $$("#player .slide").forEach(s=>{observer.unobserve(s);s.remove()});
+}
+function openProfile(id){
+  if(view!=="profile")returnTo=view;
+  closePlayer();tab="mine";choose($("#tabs"),$("#tabs [data-t=mine]"));
+  watchProfile(id);go("profile");$("#profile").scrollTop=0;render();
+}
+$("#back").onclick=()=>go(returnTo);
+$("#pFollow").onclick=()=>toggleFollow(viewing);
+function editVideo(id){
+  if(videos[id]?.uid!==uid)return;
+  sheet(`<b>Video bearbeiten</b><input id="vCap" maxlength="300" placeholder="Beschreibung" value="${esc(videos[id].caption)}"><button class="primary" id="vSave">Speichern</button><button class="btn" id="vDel" style="color:#ff453a">Video löschen</button>`);
+  $("#vSave").onclick=()=>set(ref(db,`videos/${id}/caption`),$("#vCap").value.trim()).then(()=>{closeSheet();toast("Gespeichert")}).catch(fail);
+  $("#vDel").onclick=e=>{
+    const b=e.currentTarget;
+    if(!b.dataset.ok){b.dataset.ok=1;b.textContent="Endgültig löschen? Erneut tippen";return}
+    update(ref(db),{["videos/"+id]:null,["comments/"+id]:null}).then(()=>{closeSheet();closePlayer();resume();toast("Gelöscht")}).catch(fail);
+  };
+}
 function toggleFollow(t){
   if(t===uid)return;
   const val=following()[t]?null:true;
@@ -366,16 +405,16 @@ function renderSearch(){
   const q=$("#q").value.trim().toLowerCase().replace(/^@/,"");
   const hits=Object.entries(names).filter(([n])=>n.includes(q)).slice(0,20);
   $("#users").innerHTML=hits.map(([n,id])=>`<div class="user" data-u="${esc(id)}"><span class="av">${esc(n[0].toUpperCase())}</span><b>@${esc(n)}</b>${id===uid?"":`<button class="btn glass" data-f>${following()[id]?"Entfolgen":"Folgen"}</button>`}</div>`).join("")||'<p class="user">Kein Nutzer gefunden.</p>';
-  const list=sorted().filter(([,v])=>picked?v.uid===picked:!q||(v.handle+" "+v.caption).toLowerCase().includes(q));
+  const list=sorted().filter(([,v])=>!q||(v.handle+" "+v.caption).toLowerCase().includes(q));
   const html=thumbs(list), box=$("#found");
   if(box.dataset.html!==html){box.dataset.html=html;box.innerHTML=html}
 }
-$("#q").oninput=()=>{picked=null;renderSearch()};
+$("#q").oninput=renderSearch;
 $("#users").onclick=e=>{
   const id=e.target.closest("[data-u]")?.dataset.u;if(!id)return;
-  if(e.target.closest("[data-f]"))toggleFollow(id);else{picked=id;renderSearch()}
+  if(e.target.closest("[data-f]"))toggleFollow(id);else openProfile(id);
 };
-$("#nSearch").onclick=()=>{picked=null;go("search");renderSearch();get(ref(db,"usernames")).then(s=>{names=s.val()||{};renderSearch()}).catch(fail)};
+$("#nSearch").onclick=()=>{go("search");renderSearch();get(ref(db,"usernames")).then(s=>{names=s.val()||{};renderSearch()}).catch(fail)};
 
 /* Bottom Sheet */
 function sheet(html){closeSheet();$("#sheet").innerHTML=html;document.body.classList.add("sheet")}
