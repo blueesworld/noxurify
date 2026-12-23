@@ -95,6 +95,15 @@ label.line{display:flex;justify-content:space-between;align-items:center}label.l
 #score{position:absolute;top:calc(var(--t) + 64px);left:8px;right:8px;z-index:5;display:flex;justify-content:space-between;padding:4px 12px;border-radius:99px;font-weight:700;background:linear-gradient(90deg,#ff2d55 var(--p,50%),#0a84ff var(--p,50%))}
 .heart{position:absolute;z-index:6;fill:#ff2d55;stroke:#ff2d55;pointer-events:none;animation:fly 1s var(--e) forwards}@keyframes fly{to{transform:translateY(-140px);opacity:0}}
 .livecard{display:grid;place-content:center;gap:14px;text-align:center;justify-items:center;background:#000;color:#fff}
+.fx{position:fixed;inset:0;z-index:25;display:grid;place-content:center;justify-items:center;gap:12px;pointer-events:none;text-shadow:0 2px 8px #000;font-weight:700;color:#fff}
+.fx svg{width:150px;height:150px;color:var(--c);filter:drop-shadow(0 0 24px var(--c));animation:var(--a) 2.6s var(--e) forwards}
+.fx i{position:absolute;top:45%;left:50%;width:9px;height:9px;border-radius:50%;background:var(--c);animation:burst 1.8s .5s var(--e) both}
+@keyframes spark{0%{transform:scale(0) rotate(0)}60%{transform:scale(1.2) rotate(270deg)}100%{transform:scale(0) rotate(400deg)}}
+@keyframes moon{0%{transform:translateY(60vh) rotate(-40deg)}40%,75%{transform:none}100%{transform:translateY(-60vh) rotate(30deg);opacity:0}}
+@keyframes fox{0%{transform:translateX(-100vw)}30%{transform:none}45%{transform:translateY(-40px)}60%{transform:none}100%{transform:translateX(100vw)}}
+@keyframes crown{0%{transform:translateY(-70vh) scale(3)}30%{transform:none}42%{transform:scale(1.3)}55%,80%{transform:none}100%{opacity:0;transform:scale(2)}}
+@keyframes burst{from{transform:none;opacity:1}to{transform:translate(var(--x),var(--y));opacity:0}}
+#chat p[data-u]{cursor:pointer}
 </style>
 </head>
 <body>
@@ -201,6 +210,10 @@ const P={
  share:'<path d="M12 3v13M7 8l5-5 5 5M5 13v7h14v-7"/>',
  sound:'<path d="M4 9v6h4l5 4V5L8 9zM16 9c1.5 1.5 1.5 4.500 0 6M19 6c3 3 3 9 0 12"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+ spark:'<path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/>',
+ moon:'<path d="M20 14.5A9 9 0 1 1 9.500 3a7 7 0 0 0 10.5 11.500z"/>',
+ fox:'<path d="m3 3 6 4h6l6-4-1 10-8 8-8-8zM8.500 12h.01M15.500 12h.01M10 17h4"/>',
+ crown:'<path d="m3 7 5 4 4-7 4 7 5-4-2 12H5zM5 22h14"/>',
  more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
  x:'<path d="M6 6l12 12M18 6 6 18"/>',
  play:'<path d="M7 4v16l13-8z"/>'
@@ -678,20 +691,65 @@ async function setGuest(S,on){
   S.busy=false;layout();
 }
 function update_(){
-  const S=L;if(!S)return;const d=S.data, m=opponent(), me_=d.guest?.uid===uid;
+  const S=L;if(!S)return;const d=S.data, md=S.mod||{};
+  if(!S.host&&md.bans?.[uid]){toast("Du wurdest aus diesem Live gebannt");return endLive()}
+  if(S.host&&d.guest&&md.bans?.[d.guest.uid])remove(roomRef("guest")).catch(fail);
+  const me_=d.guest?.uid===uid;
+  $("#chatIn").disabled=!!md.mutes?.[uid];$("#chatIn").placeholder=md.mutes?.[uid]?"Du bist stummgeschaltet":"Nachricht";
+  if(d.info){
+    const gifts=Object.entries(d.gifts||{});
+    if(S.seen)gifts.forEach(([k,g])=>{if(!S.seen.has(k))giftFx(g)});
+    S.seen=new Set(gifts.map(x=>x[0]));
+  }
   $("#viewers").textContent=`${count(d.viewers)} Zuschauer · ${Object.values(d.likes||{}).reduce((a,b)=>a+b,0)} Likes`;
-  const lines=[...Object.values(d.messages||{}),...Object.entries(d.gifts||{}).map(([,g])=>({...g,text:`schenkt ${g.name} (${g.price} nxbucks)`}))].sort((a,b)=>a.at-b.at).slice(-6);
-  $("#chat").innerHTML=lines.map(x=>`<p><b>@${esc(x.handle)}</b> ${esc(x.text)}</p>`).join("");
+  const lines=[...Object.entries(d.messages||{}).map(([key,x])=>({...x,key})),...Object.entries(d.gifts||{}).map(([,g])=>({...g,text:`schenkt ${g.name} (${g.price} nxbucks)`}))].sort((a,b)=>a.at-b.at).slice(-6);
+  $("#chat").innerHTML=lines.map(x=>`<p data-u="${esc(x.uid)}" data-n="${esc(x.handle)}" data-k="${esc(x.key||"")}"><b>@${esc(x.handle)}</b> ${esc(x.text)}</p>`).join("");
   $("#hostBar").hidden=!(S.host||me_);$("#fanBar").hidden=S.host||me_;
   $("#match").hidden=!S.host;$("#drop2").hidden=!(me_||(S.host&&(d.guest||d.match)));
   if(!S.host)setGuest(S,me_);
   $("#reqs").innerHTML=S.host?Object.values(d.requests||{}).map(r=>`<button class="btn glass" data-r="${esc(r.uid)}">@${esc(r.handle)}: ${r.type==="match"?"Match":"Gast"} annehmen</button><button class="btn glass" data-no="${esc(r.uid)}">✕</button>`).join(""):"";
   score();layout();
 }
+const LOOK={Funke:["spark","#ffd60a",8],Mondstein:["moon","#64d2ff",12],Neonfuchs:["fox","#ff6b2c",18],"Nox-Krone":["crown","#bf5af2",36]};
+let fxChain=Promise.resolve();
+function giftFx(g){
+  const S=L;
+  fxChain=fxChain.then(()=>new Promise(done=>{
+    const [shape,color,n]=LOOK[g.name]||[];if(!shape||L!==S)return done();
+    const d=document.createElement("div");d.className="fx";
+    d.style.setProperty("--c",color);d.style.setProperty("--a",shape);
+    d.innerHTML=icon(shape)+`<span>@${esc(g.handle)} schenkt ${esc(g.name)}</span>`+Array.from({length:n},(_,i)=>`<i style="--x:${Math.cos(i/n*6.28)*180}px;--y:${Math.sin(i/n*6.28)*180}px"></i>`).join("");
+    document.body.append(d);setTimeout(()=>{d.remove();done()},2600);
+  }));
+}
+/* Moderation */
+const hostId=()=>L.ch.slice(14);
+const canMod=()=>L&&(L.host||!!L.mod?.mods?.[uid]);
+function modSheet(id,name,key){
+  if(!canMod()||id===uid||id===hostId())return;
+  const m=L.mod||{}, h=hostId(), isMod=m.mods?.[id];
+  if(isMod&&!L.host)return toast("Moderatoren kann nur der Host verwalten.");
+  const acts=[["mutes",m.mutes?.[id]?"Stummschaltung aufheben":"Stummschalten"],["bans",m.bans?.[id]?"Entbannen":"Aus dem Live bannen"]];
+  if(L.host)acts.push(["mods",isMod?"Moderator entfernen":"Zum Moderator machen"]);
+  if(key)acts.push(["del","Nachricht löschen"]);
+  sheet(`<b>@${esc(name)}</b><div class="list">${acts.map(([k,t])=>`<button class="opt" data-k="${k}">${t}</button>`).join("")}</div>`);
+  $("#sheet .list").onclick=e=>{
+    const k=e.target.closest("[data-k]")?.dataset.k;if(!k||!L)return;
+    const job=k==="del"?remove(roomRef("messages/"+key)):set(ref(db,`mod/${h}/${k}/${id}`),m[k]?.[id]?null:name);
+    job.then(()=>{closeSheet();toast("Erledigt")}).catch(fail);
+  };
+}
+$("#viewers").onclick=()=>{
+  if(!canMod())return;
+  const all={...L.data.viewers,...L.mod?.mutes,...L.mod?.bans};
+  sheet(`<b>Zuschauer und gesperrte Personen</b><div class="list">${Object.entries(all).map(([id,n])=>`<button class="opt" data-id="${esc(id)}" data-n="${esc(n)}">@${esc(n)}${L.mod?.bans?.[id]?" (gebannt)":L.mod?.mutes?.[id]?" (stumm)":""}</button>`).join("")||"Noch niemand da."}</div>`);
+  $("#sheet .list").onclick=e=>{const b=e.target.closest("[data-id]");if(b)modSheet(b.dataset.id,b.dataset.n)};
+};
+$("#chat").onclick=e=>{const p=e.target.closest("[data-u]");if(p)modSheet(p.dataset.u,p.dataset.n,p.dataset.k)};
 function score(){
   const m=opponent();$("#score").hidden=!m;if(!m)return;
-  const sum=g=>Object.values(g||{}).filter(x=>x.at>=m.start).reduce((a,x)=>a+x.price,0);
-  const a=sum(L.data.gifts), b=sum(lives[chOf(m.uid)].gifts), left=Math.max(0,Math.ceil((m.start+180000-Date.now())/1000));
+  const sum=r=>Object.values(r.gifts||{}).filter(x=>x.at>=m.start).reduce((a,x)=>a+x.price,0)+5*count(r.tappers?.[m.start]);
+  const a=sum(L.data), b=sum(lives[chOf(m.uid)]), left=Math.max(0,Math.ceil((m.start+180000-Date.now())/1000));
   $("#score").style.setProperty("--p",(a+b?Math.min(85,Math.max(15,a/(a+b)*100)):50)+"%");
   $("#score").innerHTML=`<span>${a}</span><span>${left?Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):a===b?"Unentschieden":a>b?"Gewonnen":"Verloren"}</span><span>${b}</span>`;
 }
@@ -699,6 +757,7 @@ async function connect(){
   const S=L;
   $("#goLive").disabled=true;$("#goLive").textContent="Verbinde …";
   try{
+    if(!S.host&&(await get(ref(db,`mod/${hostId()}/bans/${uid}`))).exists()){await endLive();return toast("Du wurdest aus diesem Live gebannt")}
     await sdk();if(L!==S)return;
     const c=S.client=AgoraRTC.createClient({mode:"live",codec:"vp8"});
     await c.setClientRole(S.host?"host":"audience");
@@ -718,11 +777,12 @@ async function connect(){
       }
       $("#goLive").textContent="Beenden";$("#goLive").disabled=false;
     }else{
-      await onDisconnect(roomRef("viewers/"+uid)).remove();await set(roomRef("viewers/"+uid),true);
+      await onDisconnect(roomRef("viewers/"+uid)).remove();await set(roomRef("viewers/"+uid),handle());
       $("#goLive").hidden=true;
     }
     if(L!==S)return;
     $("#chatForm").hidden=false;
+    S.subs.push(onValue(ref(db,"mod/"+hostId()),s=>{S.mod=s.val()||{};update_()},fail));
     S.subs.push(onValue(roomRef(),s=>{
       S.data=s.val()||{};
       if(!S.host&&!S.data.info){toast("Der Live-Stream ist beendet");return endLive()}
@@ -774,6 +834,8 @@ $("#stage").onclick=e=>{
   $("#room").insertAdjacentHTML("beforeend",icon("heart","heart"));
   const h=$("#room").lastElementChild;h.style.left=e.clientX-13+"px";h.style.top=e.clientY-13+"px";setTimeout(()=>h.remove(),1000);
   set(roomRef("likes/"+uid),increment(1)).catch(fail);
+  const m=opponent();
+  if(m&&!L.host&&L.tapped!==m.start&&Date.now()<m.start+180000){L.tapped=m.start;set(roomRef(`tappers/${m.start}/${uid}`),true).then(()=>toast("+5 Punkte")).catch(fail)}
 };
 /* Gast- und Match-Anfragen */
 $("#ask").onclick=()=>{
@@ -805,7 +867,7 @@ $("#reqs").onclick=e=>{
 $("#drop2").onclick=()=>L.host?unlink():remove(roomRef("guest")).catch(fail);
 /* Geschenke */
 $("#gift").onclick=()=>{
-  sheet(`<b>Geschenke · ${bucks} nxbucks</b><div class="list">${Object.entries(GIFTS).map(([n,p])=>`<button class="opt" data-g="${n}">${icon("heart")}${n}: ${p} nxbucks</button>`).join("")}</div>`);
+  sheet(`<b>Geschenke · ${bucks} nxbucks</b><div class="list">${Object.entries(GIFTS).map(([n,p])=>`<button class="opt" data-g="${n}">${icon(LOOK[n][0])}${n}: ${p} nxbucks</button>`).join("")}</div>`);
   $("#sheet .list").onclick=e=>{
     const n=e.target.closest("[data-g]")?.dataset.g;if(!n||!L)return;
     const price=GIFTS[n];if(bucks<price)return toast("Nicht genug nxbucks");
