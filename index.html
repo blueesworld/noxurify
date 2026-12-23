@@ -78,18 +78,30 @@ body.sheet #sheet{transform:none}body.sheet #shade{opacity:1;pointer-events:auto
 #toast{position:fixed;top:calc(var(--t) + 64px);left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:99px;z-index:50;opacity:0;transition:.3s;pointer-events:none;width:max-content;max-width:90%}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+:root{--bg:#000;--fg:#fff;--glass:rgba(28,28,30,.55)}
+:root.light{--bg:#fff;--fg:#000;--glass:rgba(242,242,247,.72);--line:rgba(0,0,0,.12);color-scheme:light}
+#home,#player,#cam,#post,#room{--fg:#fff;--glass:rgba(28,28,30,.55);--line:rgba(255,255,255,.14);color:#fff;color-scheme:dark}
+html,body,.layer{background:var(--bg);color:var(--fg)}#cam,#player,#post,#room{background:#000}
+input,select{color:var(--fg);background:rgba(128,128,128,.16)}
+select{font:16px -apple-system,sans-serif;border:0;border-radius:12px;padding:10px}
+.glass{background:var(--glass)}nav button.on,nav #plus,.seg button.on,.tabs button.on,.stats b{color:var(--fg)}.tabs button.on{border-color:var(--fg)}
+.primary{background:var(--fg);color:var(--bg)}.seg button.on,.opt{background:rgba(128,128,128,.22)}
+label.line{display:flex;justify-content:space-between;align-items:center}label.line input{width:22px;height:22px}
+#stage{position:absolute;inset:0}#lHead{position:absolute;top:calc(var(--t) + 16px);right:14px;display:flex;gap:8px;z-index:5}
+#lHead span{padding:5px 12px;border-radius:9px;font-weight:700;font-size:13px}
+#room .controls{z-index:5}.row input{min-width:0}
 </style>
 </head>
 <body>
 <main id="home" class="view" style="--x:-30px">
-  <div class="pills glass seg" id="filter"><button class="on" data-f="all">Für dich</button><button data-f="follow">Folge ich</button></div>
+  <div class="pills glass seg" id="filter"><button class="on" data-f="all">Für dich</button><button data-f="follow">Folge ich</button><button data-f="live">Live</button></div>
   <div id="feed"></div>
 </main>
 <section id="profile" class="view off" style="--x:30px">
   <button class="close glass" id="back" aria-label="Zurück" hidden></button>
-  <div class="av" id="pAv"></div><h2 id="pName"></h2><p id="pHandle" style="color:#8e8e93"></p>
+  <div class="av" id="pAv"></div><h2 id="pName"></h2><p id="pHandle" style="color:#8e8e93"></p><p id="pBio" style="padding:6px 24px"></p>
   <div class="stats"><div><b id="sFollowing">0</b>Folge ich</div><div><b id="sFollowers">0</b>Follower</div><div><b id="sLikes">0</b>Likes</div></div>
-  <button class="btn glass" id="edit">Profil bearbeiten</button><button class="btn glass" id="pFollow" hidden>Folgen</button>
+  <button class="btn glass" id="edit">Einstellungen</button><button class="btn glass" id="pFollow" hidden>Folgen</button>
   <div class="tabs" id="tabs"><button class="on" data-t="mine">Videos</button><button data-t="liked">Gefällt mir</button></div>
   <div class="grid" id="grid"></div>
 </section>
@@ -110,13 +122,7 @@ body.sheet #sheet{transform:none}body.sheet #shade{opacity:1;pointer-events:auto
   <video id="preview" autoplay muted playsinline></video>
   <div class="empty" id="noCam" hidden style="position:absolute;inset:0">Kamera nicht verfügbar. Erlaube den Zugriff in den Einstellungen (nur über HTTPS) oder wähle ein Video aus.</div>
   <button class="close glass" aria-label="Schließen"></button>
-  <div id="live" hidden><span style="background:#ff3b30">LIVE</span><span class="glass" id="viewers">0 Zuschauer</span></div>
   <div class="controls">
-    <div id="liveBox" hidden style="width:100%">
-      <div id="chat"></div>
-      <div class="row" style="margin-top:10px"><input id="chatIn" placeholder="Nachricht" maxlength="200"><button class="btn glass" id="liveBtn">Live starten</button></div>
-      <p style="font-size:12px;text-align:center;margin-top:8px;color:#aaa">Vorschau: Es wird noch nichts übertragen.</p>
-    </div>
     <div id="videoBox" style="display:flex;flex-direction:column;align-items:center;gap:12px">
       <button id="rec" aria-label="Aufnehmen"><i></i></button>
       <label class="btn glass">Video auswählen<input id="file" type="file" accept="video/*" hidden></label>
@@ -125,10 +131,22 @@ body.sheet #sheet{transform:none}body.sheet #shade{opacity:1;pointer-events:auto
   </div>
 </div>
 
+<div class="layer" id="room">
+  <div id="stage"></div>
+  <div id="lHead"><span style="background:#ff3b30">LIVE</span><span class="glass" id="viewers">0 Zuschauer</span></div>
+  <button class="close glass" aria-label="Schließen"></button>
+  <div class="controls">
+    <div id="chat"></div>
+    <div class="row" id="hostBar"><button class="btn glass" id="mic">Mikro aus</button><button class="btn glass" id="flip">Kamera wechseln</button></div>
+    <form class="row" id="chatForm" style="width:100%"><input id="chatIn" placeholder="Nachricht" maxlength="200"><button class="btn glass">Senden</button></form>
+    <button class="primary" id="goLive">Live starten</button>
+  </div>
+</div>
+
 <div class="layer" id="post">
   <video id="postVid" playsinline loop autoplay muted class="cover"></video>
   <button class="close glass" aria-label="Verwerfen"></button>
-  <div class="controls"><input id="caption" placeholder="Beschreibung hinzufügen" maxlength="300"><button class="primary" id="publish">Posten</button></div>
+  <div class="controls"><input id="caption" placeholder="Beschreibung hinzufügen" maxlength="300"><button class="btn glass" id="music">Musik hinzufügen</button><button class="primary" id="publish">Posten</button></div>
 </div>
 
 <form class="layer" id="auth" novalidate>
@@ -158,8 +176,8 @@ const firebaseConfig = {
 const CLOUD_NAME="aptg838c", UPLOAD_PRESET="noxurify_videos";
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInAnonymously,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getDatabase,ref,get,runTransaction,onValue,push,set,update,remove,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInAnonymously,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getDatabase,ref,onDisconnect,get,runTransaction,onValue,push,set,update,remove,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getDatabase(app);
 import("https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics.js").then(a=>a.getAnalytics(app)).catch(()=>{});
@@ -254,29 +272,34 @@ onAuthStateChanged(auth,u=>{
   onValue(ref(db,"videos"),s=>{videos=s.val()||{};render()},fail);
   onValue(ref(db,"users/"+uid),s=>{me=s.val()||{};render()},fail);
   watchProfile(uid);
+  onValue(ref(db,"lives"),s=>lives=s.val()||{},fail);
 });
 
 /* Slides: werden nur aktualisiert, nicht neu aufgebaut */
 const observer=new IntersectionObserver(es=>es.forEach(e=>{
   const v=e.target.querySelector("video");
   e.target.dataset.seen=e.intersectionRatio>=.6?"1":"";
-  if(e.target.dataset.seen)start(e.target); else v.pause();
+  if(e.target.dataset.seen)start(e.target); else{v.pause();if(bgmOwner===e.target)bgm.pause()}
 }),{threshold:[0,.6]});
 function start(s){
   const box=s.closest("#player")?$("#player"):$("#home");
-  const hidden=box.id==="home"?(view!=="home"||$("#player.open,#cam.open,#post.open")):!box.classList.contains("open");
+  const hidden=box.id==="home"?(view!=="home"||$("#player.open,#cam.open,#post.open,#room.open")):!box.classList.contains("open");
   if(hidden)return;
-  const v=s.querySelector("video");v.muted=muted;
+  const v=s.querySelector("video"), x=videos[s.dataset.id], m=x&&TRACKS[x.music];
+  v.muted=muted||!!(m&&!x.orig);
+  if(m){if(bgmOwner!==s){bgm.src=MUSIC_URL+encodeURIComponent(m)+".mp3";bgmOwner=s}bgm.muted=muted;bgm.play().catch(()=>{})}else bgm.pause();
+  const id=s.dataset.id;
+  setTimeout(()=>{if(s.isConnected&&s.dataset.seen&&!v.paused&&!x.views?.[uid])set(ref(db,`videos/${id}/views/${uid}`),true).catch(()=>{})},2000);
   v.play().then(()=>s.classList.remove("paused")).catch(()=>s.classList.add("paused"));
 }
-const pauseAll=()=>$$(".slide video").forEach(v=>v.pause());
+const pauseAll=()=>{bgm.pause();$$(".slide video").forEach(v=>v.pause())};
 const resume=()=>$$($("#player.open")?"#player .slide[data-seen='1']":"#feed .slide[data-seen='1']").forEach(start);
 
 function makeSlide(id){
   const v=videos[id], s=document.createElement("article");
   s.className="slide";s.dataset.id=id;
   s.innerHTML=`<video src="${esc(v.url)}" loop playsinline preload="metadata" muted></video>${icon("play","play")}
-  <div class="meta"><b data-a="profile">@${esc(v.handle)}</b><p class="cap">${esc(v.caption)}</p></div>
+  <div class="meta"><b data-a="profile">@${esc(v.handle)}</b><p class="cap"></p><p class="info" style="font-size:12px;opacity:.8">${esc(v.caption)}</p></div>
   <div class="rail"><button class="av" data-a="profile" aria-label="Profil ansehen">${esc((v.handle||"n")[0].toUpperCase())}</button>
   <button data-a="like" aria-label="Gefällt mir">${icon("heart")}<span></span></button>
   <button data-a="comment" aria-label="Kommentare">${icon("chat")}<span></span></button>
@@ -285,14 +308,14 @@ function makeSlide(id){
   ${v.uid===uid?`<button data-a="more" aria-label="Video bearbeiten">${icon("more")}</button>`:""}</div>`;
   s.onclick=e=>{
     const a=e.target.closest("[data-a]")?.dataset.a, vid=s.querySelector("video"), x=videos[id];
-    if(!a){ if(vid.paused)start(s); else{vid.pause();s.classList.add("paused")} }
+    if(!a){ if(vid.paused)start(s); else{vid.pause();bgm.pause();s.classList.add("paused")} }
     if(a==="like"){const r=ref(db,`videos/${id}/likes/${uid}`);(x.likes?.[uid]?remove(r):set(r,true)).catch(fail)}
     if(a==="comment")openComments(id);
     if(a==="share"){
       const d={title:"Noxurify",text:x.caption,url:x.url};
       navigator.share?navigator.share(d).catch(()=>{}):navigator.clipboard.writeText(x.url).then(()=>toast("Link kopiert"))
     }
-    if(a==="sound"){muted=!muted;$$(".slide video").forEach(n=>n.muted=muted);paint()}
+    if(a==="sound"){muted=!muted;paint();start(s)}
     if(a==="profile")openProfile(x.uid);
     if(a==="more")editVideo(id);
   };
@@ -303,6 +326,7 @@ function paint(){
     const v=videos[s.dataset.id];if(!v)return;
     const like=s.querySelector("[data-a=like]");
     s.querySelector(".cap").textContent=v.caption||"";
+    s.querySelector(".info").textContent=count(v.views)+" Aufrufe"+(TRACKS[v.music]?` · ♪ ${TRACKS[v.music]} – Kevin MacLeod (incompetech.com), CC BY 4.0`:"");
     like.classList.toggle("liked",!!v.likes?.[uid]);
     like.querySelector("span").textContent=count(v.likes);
     s.querySelector("[data-a=sound] span").textContent=muted?"Aus":"An";
@@ -327,7 +351,7 @@ function render(){
   const all=sorted(), mine=all.filter(([,v])=>v.uid===target);
   const h=prof.handle||mine[0]?.[1].handle||"gast_"+target.slice(0,6).toLowerCase(), name=prof.name||h;
   $("#pName").textContent=name;
-  $("#pHandle").textContent="@"+h;
+  $("#pHandle").textContent="@"+h;$("#pBio").textContent=prof.bio||"";
   $("#pAv").textContent=name[0].toUpperCase();
   $("#sFollowing").textContent=count(prof.following);
   $("#sLikes").textContent=mine.reduce((n,[,v])=>n+count(v.likes),0);
@@ -354,7 +378,7 @@ function go(n){
 }
 $("#nHome").onclick=()=>go("home");$("#nProfile").onclick=()=>openProfile(uid);
 const choose=(box,b)=>[...box.children].forEach(c=>c.classList.toggle("on",c===b));
-$("#filter").onclick=e=>{const b=e.target.closest("button");if(!b)return;choose($("#filter"),b);filter=b.dataset.f;$("#feed").scrollTop=0;render()};
+$("#filter").onclick=e=>{const b=e.target.closest("button");if(!b)return;choose($("#filter"),b);filter=b.dataset.f;if(filter==="live"){filter="all";choose($("#filter"),$("#filter").firstElementChild);return liveList()}$("#feed").scrollTop=0;render()};
 $("#tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;choose($("#tabs"),b);tab=b.dataset.t;render()};
 $("#found").onclick=$("#grid").onclick=e=>{
   const id=e.target.closest("[data-id]")?.dataset.id;if(!id)return;
@@ -418,7 +442,7 @@ $("#nSearch").onclick=()=>{go("search");renderSearch();get(ref(db,"usernames")).
 
 /* Bottom Sheet */
 function sheet(html){closeSheet();$("#sheet").innerHTML=html;document.body.classList.add("sheet")}
-function closeSheet(){document.body.classList.remove("sheet");unsubComments?.();unsubComments=null;document.activeElement?.blur()}
+function closeSheet(){if($("#post.open"))bgm?.pause();document.body.classList.remove("sheet");unsubComments?.();unsubComments=null;document.activeElement?.blur()}
 $("#shade").onclick=closeSheet;
 
 function openComments(id){
@@ -434,19 +458,52 @@ function openComments(id){
     push(ref(db,"comments/"+id),{uid,handle:handle(),text,createdAt:serverTimestamp()}).catch(fail);
   };
 }
+const pref=(k,d)=>{try{return localStorage.getItem("nx_"+k)??d}catch{return d}};
+const keep=(k,v)=>{try{localStorage.setItem("nx_"+k,v)}catch{}};
+function applyTheme(){
+  const t=pref("theme","dark"), light=t==="light"||(t==="system"&&matchMedia("(prefers-color-scheme:light)").matches);
+  document.documentElement.classList.toggle("light",light);$("meta[name=theme-color]").content=light?"#fff":"#000";
+}
+applyTheme();muted=pref("sound","0")!=="1";
 $("#edit").onclick=()=>{
-  sheet(`<b>Profil bearbeiten</b><input id="eName" placeholder="Name" maxlength="40" value="${esc(me.name)}"><p style="color:#8e8e93">@${esc(handle())} (Nutzername ist fest)</p><button class="primary" id="save">Speichern</button><button class="btn" id="logout">Abmelden</button>`);
-  $("#save").onclick=()=>update(ref(db,"users/"+uid),{name:$("#eName").value.trim()}).then(closeSheet).catch(fail);
+  const u=auth.currentUser, th=pref("theme","dark");
+  sheet(`<b>Einstellungen</b><div class="list"><p style="color:#8e8e93">@${esc(handle())}<br>${esc(u.email||"Gastkonto")}</p>
+  <input id="eName" placeholder="Name" maxlength="40" value="${esc(me.name)}"><input id="eBio" placeholder="Über mich" maxlength="150" value="${esc(me.bio)}">
+  <button class="primary" id="save">Profil speichern</button>
+  <label class="line">Design<select id="theme">${[["dark","Dunkel"],["light","Hell"],["system","System"]].map(([k,n])=>`<option value="${k}" ${k===th?"selected":""}>${n}</option>`).join("")}</select></label>
+  <label class="line">Ton beim Start an<input type="checkbox" id="snd" ${pref("sound","0")==="1"?"checked":""}></label>
+  ${u.email?'<button class="btn glass" id="reset">Passwort zurücksetzen</button>':""}<button class="btn" id="logout">Abmelden</button></div>`);
+  $("#save").onclick=()=>update(ref(db,"users/"+uid),{name:$("#eName").value.trim(),bio:$("#eBio").value.trim()}).then(()=>{closeSheet();toast("Gespeichert")}).catch(fail);
+  $("#theme").onchange=e=>{keep("theme",e.target.value);applyTheme()};
+  $("#snd").onchange=e=>{keep("sound",e.target.checked?"1":"0");muted=!e.target.checked;paint()};
+  if(u.email)$("#reset").onclick=()=>sendPasswordResetEmail(auth,u.email).then(()=>toast("E-Mail gesendet")).catch(fail);
   $("#logout").onclick=()=>{
-    if(auth.currentUser.isAnonymous&&!$("#logout").dataset.ok){$("#logout").dataset.ok=1;$("#logout").textContent="Gastkonto geht verloren. Erneut tippen";return}
+    if(u.isAnonymous&&!$("#logout").dataset.ok){$("#logout").dataset.ok=1;$("#logout").textContent="Gastkonto geht verloren. Erneut tippen";return}
     signOut(auth).then(()=>location.reload());
   };
 };
 
+/* Musik: Kevin MacLeod, CC BY 4.0 (Namensnennung wird am Video angezeigt) */
+const MUSIC_URL="https://incompetech.com/music/royalty-free/mp3-royaltyfree/";
+const TRACKS={carefree:"Carefree",duck:"Fluffing a Duck",monkeys:"Monkeys Spinning Monkeys",snitch:"Sneaky Snitch",riley:"Life of Riley",wallpaper:"Wallpaper",sting:"Pump Sting"};
+const bgm=new Audio();bgm.loop=true;let bgmOwner, song="", orig=true;
+$("#music").onclick=()=>{
+  sheet(`<b>Musik</b><label class="line">Originalton behalten<input type="checkbox" id="orig" ${orig?"checked":""}></label><div class="list">${[["","Keine Musik"],...Object.entries(TRACKS)].map(([k,n])=>`<button class="opt" data-k="${k}">${k===song?"✓ ":""}${n}</button>`).join("")}</div><button class="primary" id="ok">Übernehmen</button>`);
+  $("#orig").onchange=e=>{orig=e.target.checked;$("#postVid").muted=!orig};
+  $("#sheet .list").onclick=e=>{
+    const b=e.target.closest("[data-k]");if(!b)return;
+    song=b.dataset.k;bgmOwner=null;
+    $$("#sheet [data-k]").forEach(n=>n.textContent=(n.dataset.k===song?"✓ ":"")+(TRACKS[n.dataset.k]||"Keine Musik"));
+    $("#music").textContent=TRACKS[song]||"Musik hinzufügen";
+    if(song){bgm.src=MUSIC_URL+encodeURIComponent(TRACKS[song])+".mp3";bgm.muted=false;bgm.play().catch(()=>toast("Titel konnte nicht geladen werden"))}else bgm.pause();
+  };
+  $("#ok").onclick=closeSheet;
+};
+
 /* Kamera, Aufnahme, Live-Vorschau */
-let stream, recorder, mode="video", file, liveTimer, previewUrl, camRun=0;
+let stream, recorder, file, previewUrl, camRun=0;
 async function openCam(m){
-  closeSheet();pauseAll();$("#cam").classList.add("open");setMode(m);
+  closeSheet();pauseAll();$("#cam").classList.add("open");setMode("video");
   const run=++camRun;
   try{
     let s;
@@ -461,19 +518,18 @@ function stopCam(){
   if(recorder?.state==="recording"){recorder.onstop=null;recorder.stop()}
   $("#rec").classList.remove("on");
   stream?.getTracks().forEach(t=>t.stop());stream=null;$("#preview").srcObject=null;
-  stopLive();$("#cam").classList.remove("open");
+  $("#cam").classList.remove("open");
 }
 function setMode(m){
   if(recorder?.state==="recording")return;
-  mode=m;stopLive();
-  $("#videoBox").hidden=m!=="video";$("#liveBox").hidden=m!=="live";
-  choose($("#mode"),$(`[data-m=${m}]`));
+  if(m==="live"){stopCam();return openLive()}
+  choose($("#mode"),$("[data-m=video]"));
 }
 $("#mode").onclick=e=>e.target.dataset.m&&setMode(e.target.dataset.m);
 $("#cam .close").onclick=()=>{stopCam();resume()};
 $("#plus").onclick=()=>{
   sheet(`<button class="opt" id="oRec">${icon("play")}Video aufnehmen</button><button class="opt" id="oLive">${icon("sound")}Live gehen</button>`);
-  $("#oRec").onclick=()=>openCam("video");$("#oLive").onclick=()=>openCam("live");
+  $("#oRec").onclick=()=>openCam("video");$("#oLive").onclick=()=>openLive();
 };
 $("#rec").onclick=()=>{
   if(recorder?.state==="recording")return recorder.stop();
@@ -494,6 +550,7 @@ function usePick(f){
   $("#postVid").src=previewUrl;$("#post").classList.add("open");$("#postVid").play().catch(()=>{});
 }
 function closePost(){
+  song="";orig=true;bgm.pause();$("#postVid").muted=true;$("#music").textContent="Musik hinzufügen";
   $("#post").classList.remove("open");$("#postVid").removeAttribute("src");$("#postVid").load();
   URL.revokeObjectURL(previewUrl);$("#caption").value="";file=null;
 }
@@ -517,30 +574,96 @@ $("#publish").onclick=async()=>{
   const b=$("#publish");b.disabled=true;
   try{
     const url=await upload(file);
-    await set(push(ref(db,"videos")),{url,caption:$("#caption").value.trim(),handle:handle(),uid,createdAt:serverTimestamp()});
+    await set(push(ref(db,"videos")),{url,music:song,orig,caption:$("#caption").value.trim(),handle:handle(),uid,createdAt:serverTimestamp()});
     closePost();$("#feed").scrollTop=0;go("home");toast("Gepostet");
   }catch(e){fail(e)}
   b.disabled=false;b.textContent="Posten";
 };
 
-/* Live-Mockup (später WebRTC) */
-function chatLine(name,text){
-  const p=document.createElement("p"), b=document.createElement("b");
-  b.textContent=name+" ";p.append(b,text);$("#chat").append(p);
-  while($("#chat").children.length>6)$("#chat").firstChild.remove();
+/* Live mit Agora RTC 4.x */
+const AGORA_APP_ID="d5e40859860d40d79cdcce8c92a2469e", SDK="https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js";
+let lives={}, L=null;
+const sdk=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src=SDK;e.onload=ok;e.onerror=()=>{e.remove();no(Error("Live-SDK nicht geladen"))};document.head.append(e)});
+function liveList(){
+  const on=Object.entries(lives).filter(([,l])=>l.info);
+  sheet(`<b>Jetzt live</b><div class="list">${on.map(([c,l])=>`<button class="opt" data-c="${esc(c)}">@${esc(l.info.handle)}</button>`).join("")||"Gerade ist niemand live."}</div>`);
+  $("#sheet .list").onclick=e=>{const c=e.target.closest("[data-c]")?.dataset.c;if(c){openLive(c);connect()}};
 }
-function stopLive(){clearInterval(liveTimer);liveTimer=null;$("#live").hidden=true;$("#chat").innerHTML="";$("#liveBtn").textContent="Live starten"}
-$("#liveBtn").onclick=()=>{
-  if(liveTimer)return stopLive();
-  let n=3,i=0;const demo=["Hallo!","Cooler Stream","Grüße aus Berlin","Wie läuft's?"];
-  $("#live").hidden=false;$("#liveBtn").textContent="Beenden";
-  liveTimer=setInterval(()=>{
-    n=Math.max(1,n+Math.floor(Math.random()*7)-2);
-    $("#viewers").textContent=n+" Zuschauer";
-    chatLine("@demo_"+(i%4+1),demo[i++%4]);
-  },1800);
+function openLive(channel){
+  closeSheet();pauseAll();
+  const host=!channel;
+  L={host,ch:channel||"noxurify_live_"+uid,subs:[],tracks:[],chunks:[]};
+  $("#hostBar").hidden=$("#chatForm").hidden=true;$("#goLive").hidden=!host;$("#goLive").disabled=false;$("#goLive").textContent="Live starten";
+  $("#chat").innerHTML="";$("#viewers").textContent="0 Zuschauer";$("#mic").textContent="Mikro aus";$("#room").classList.add("open");
+}
+async function connect(){
+  const S=L, path="lives/"+S.ch;
+  $("#goLive").disabled=true;$("#goLive").textContent="Verbinde …";
+  try{
+    await sdk();if(L!==S)return;
+    const c=S.client=AgoraRTC.createClient({mode:"live",codec:"vp8"});
+    await c.setClientRole(S.host?"host":"audience");
+    AgoraRTC.onAutoplayFailed=()=>toast("Tippe auf den Bildschirm für Ton");
+    c.on("user-published",async(u,type)=>{await c.subscribe(u,type);type==="video"?u.videoTrack.play($("#stage")):u.audioTrack.play()});
+    await c.join(AGORA_APP_ID,S.ch,null,uid);
+    if(L!==S)return c.leave();
+    if(S.host){
+      const t=await AgoraRTC.createMicrophoneAndCameraTracks();
+      if(L!==S){t.forEach(x=>x.close());return c.leave()}
+      S.tracks=t;t[1].play($("#stage"));await c.publish(t);
+      await remove(ref(db,path+"/messages"));
+      await onDisconnect(ref(db,path+"/info")).remove();
+      await set(ref(db,path+"/info"),{handle:handle(),uid,startedAt:serverTimestamp()});
+      if(window.MediaRecorder){
+        const type=["video/mp4","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));
+        S.rec=new MediaRecorder(new MediaStream(t.map(x=>x.getMediaStreamTrack())),{mimeType:type,videoBitsPerSecond:1500000});
+        S.rec.ondataavailable=e=>S.chunks.push(e.data);S.rec.start(1000);
+      }
+      $("#hostBar").hidden=false;$("#goLive").textContent="Beenden";$("#goLive").disabled=false;
+    }else{
+      const me_=ref(db,path+"/viewers/"+uid);
+      await onDisconnect(me_).remove();await set(me_,true);
+      $("#goLive").hidden=true;
+      S.subs.push(onValue(ref(db,path+"/info"),s=>{if(!s.exists()){toast("Der Live-Stream ist beendet");endLive()}}));
+    }
+    if(L!==S)return;
+    $("#chatForm").hidden=false;
+    S.subs.push(onValue(ref(db,path+"/viewers"),s=>$("#viewers").textContent=count(s.val())+" Zuschauer",fail));
+    S.subs.push(onValue(ref(db,path+"/messages"),s=>$("#chat").innerHTML=Object.values(s.val()||{}).slice(-6).map(m=>`<p><b>@${esc(m.handle)}</b> ${esc(m.text)}</p>`).join(""),fail));
+  }catch(e){
+    console.error(e);if(L!==S)return;
+    await endLive();
+    toast(/dynamic|token|GATEWAY/i.test(e.message)?"Agora verlangt ein Token. Prüfe das App Certificate in der Console.":/NotAllowed|PERMISSION/i.test(e.code+e.message)?"Zugriff verweigert. Prüfe Kamera, Mikrofon und Datenbank-Regeln.":"Live fehlgeschlagen: "+(e.code||e.message));
+  }
+}
+async function endLive(){
+  const S=L;if(!S)return;L=null;
+  S.subs.forEach(f=>f());
+  if(S.rec?.state==="recording")await new Promise(ok=>{S.rec.onstop=ok;S.rec.stop()});
+  for(const t of S.tracks){t.stop();t.close()}
+  try{await S.client?.leave()}catch(e){console.error(e)}
+  if(S.client)remove(ref(db,`lives/${S.ch}/${S.host?"info":"viewers/"+uid}`)).catch(()=>{});
+  $("#stage").innerHTML="";$("#room").classList.remove("open");
+  if(S.chunks.length){
+    const type=S.rec.mimeType, f=new File(S.chunks,"replay."+(type.includes("mp4")?"mp4":"webm"),{type});
+    sheet('<b>Live beendet</b><button class="primary" id="replay">Replay posten</button><button class="btn" id="drop">Verwerfen</button>');
+    $("#replay").onclick=()=>{closeSheet();usePick(f)};$("#drop").onclick=()=>{closeSheet();resume()};
+  }else resume();
+}
+$("#goLive").onclick=()=>L?.tracks.length?endLive():connect();
+$("#room .close").onclick=endLive;
+$("#mic").onclick=async()=>{const a=L.tracks[0], on=!a.enabled;await a.setEnabled(on);$("#mic").textContent=on?"Mikro aus":"Mikro an"};
+$("#flip").onclick=async()=>{
+  try{
+    const cams=await AgoraRTC.getCameras(), t=L.tracks[1];
+    if(cams.length<2)return toast("Nur eine Kamera gefunden");
+    L.cam=((L.cam||0)+1)%cams.length;await t.setDevice(cams[L.cam].deviceId);
+  }catch(e){fail(e)}
 };
-$("#chatIn").onkeydown=e=>{if(e.key==="Enter"&&e.target.value.trim()){chatLine("@"+handle(),e.target.value.trim());e.target.value=""}};
+$("#chatForm").onsubmit=e=>{
+  e.preventDefault();const text=$("#chatIn").value.trim();if(!text||!L)return;
+  $("#chatIn").value="";push(ref(db,`lives/${L.ch}/messages`),{uid,handle:handle(),text}).catch(fail);
+};
 </script>
 </body>
 </html>
