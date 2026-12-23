@@ -581,7 +581,11 @@ $("#publish").onclick=async()=>{
 };
 
 /* Live mit Agora RTC 4.x */
-const AGORA_APP_ID="d5e40859860d40d79cdcce8c92a2469e", SDK="https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js";
+/* Temp-Token: gilt nur für diese App ID und den Kanal "demo-channel", bis 24.12.2026 09:43 (MEZ).
+   Ohne Token: AGORA_TOKEN=null setzen und die eigene App ID eintragen. */
+const AGORA_APP_ID="474d7bb3149a4e9eb1ff67145f720e64",
+AGORA_TOKEN="007eJxTYJip+PJj84czhfzhjrNq//lPV/aZvHCV4fllyyav0TG/YLdTgcHE3CTFPCnJ2NDEMtEk1TI1yTAtzczc0MQ0zdzIINXM5GindnZDICODBvdnZiYGRjAE8XkYUlJz83WTMxLz8lJzGBiY4DIsDIYGBoYAAMQkzQ==",
+SDK="https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js";
 let lives={}, L=null;
 const sdk=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src=SDK;e.onload=ok;e.onerror=()=>{e.remove();no(Error("Live-SDK nicht geladen"))};document.head.append(e)});
 function liveList(){
@@ -598,14 +602,15 @@ function openLive(channel){
 }
 async function connect(){
   const S=L, path="lives/"+S.ch;
+  if(AGORA_TOKEN&&S.host&&Object.entries(lives).some(([c,l])=>l.info&&c!==S.ch))return toast("Mit dem Temp-Token kann nur einer gleichzeitig live sein.");
   $("#goLive").disabled=true;$("#goLive").textContent="Verbinde …";
   try{
     await sdk();if(L!==S)return;
     const c=S.client=AgoraRTC.createClient({mode:"live",codec:"vp8"});
     await c.setClientRole(S.host?"host":"audience");
     AgoraRTC.onAutoplayFailed=()=>toast("Tippe auf den Bildschirm für Ton");
-    c.on("user-published",async(u,type)=>{await c.subscribe(u,type);type==="video"?u.videoTrack.play($("#stage")):u.audioTrack.play()});
-    await c.join(AGORA_APP_ID,S.ch,null,uid);
+    c.on("user-published",async(u,type)=>{if("noxurify_live_"+u.uid!==S.ch)return;await c.subscribe(u,type);type==="video"?u.videoTrack.play($("#stage")):u.audioTrack.play()});
+    await c.join(AGORA_APP_ID,AGORA_TOKEN?"demo-channel":S.ch,AGORA_TOKEN,uid);
     if(L!==S)return c.leave();
     if(S.host){
       const t=await AgoraRTC.createMicrophoneAndCameraTracks();
@@ -633,7 +638,7 @@ async function connect(){
   }catch(e){
     console.error(e);if(L!==S)return;
     await endLive();
-    toast(/dynamic|token|GATEWAY/i.test(e.message)?"Agora verlangt ein Token. Prüfe das App Certificate in der Console.":/NotAllowed|PERMISSION/i.test(e.code+e.message)?"Zugriff verweigert. Prüfe Kamera, Mikrofon und Datenbank-Regeln.":"Live fehlgeschlagen: "+(e.code||e.message));
+    toast(/dynamic|token|GATEWAY/i.test(e.message)?"Agora-Token ungültig oder abgelaufen. Erzeuge in der Console einen neuen.":/NotAllowed|PERMISSION/i.test(e.code+e.message)?"Zugriff verweigert. Prüfe Kamera, Mikrofon und Datenbank-Regeln.":"Live fehlgeschlagen: "+(e.code||e.message));
   }
 }
 async function endLive(){
