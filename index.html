@@ -104,6 +104,7 @@ label.line{display:flex;justify-content:space-between;align-items:center}label.l
 @keyframes crown{0%{transform:translateY(-70vh) scale(3)}30%{transform:none}42%{transform:scale(1.3)}55%,80%{transform:none}100%{opacity:0;transform:scale(2)}}
 @keyframes burst{from{transform:none;opacity:1}to{transform:translate(var(--x),var(--y));opacity:0}}
 #chat p[data-u]{cursor:pointer}
+.bot-tag{font-size:10px;opacity:.5;margin-left:4px}
 </style>
 </head>
 <body>
@@ -233,7 +234,156 @@ function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clea
 const ERR={"auth/invalid-email":"Bitte gib eine gültige E-Mail-Adresse ein.","auth/invalid-credential":"E-Mail oder Passwort ist falsch.","auth/email-already-in-use":"Diese E-Mail ist schon registriert. Melde dich an.","auth/weak-password":"Das Passwort braucht mindestens 6 Zeichen.","auth/operation-not-allowed":"Diese Anmeldeart ist in Firebase nicht aktiviert.","auth/admin-restricted-operation":"Gast-Login ist in Firebase nicht aktiviert.","auth/unauthorized-domain":"Diese Domain ist in Firebase nicht autorisiert.","auth/network-request-failed":"Keine Verbindung.","auth/too-many-requests":"Zu viele Versuche. Warte kurz.","PERMISSION_DENIED":"Zugriff verweigert. Prüfe die Datenbank-Regeln."};
 const fail=e=>{console.error(e);const c=/permission.denied/i.test(e.code||e.message)?"PERMISSION_DENIED":e.code;toast(ERR[c]||"Fehlgeschlagen: "+(c||e.message))};
 
-/* Auth: Login, Registrieren, Nutzername sichern */
+/* ========= BOT SYSTEM ========= */
+const BOT_NAMES = [
+  "Lena_Marie","Maximilian_","Julian_99","Sophie_x","Tobias_K","Annika_","Philipp_02",
+  "Katharina","Felix_HD","Marie_Lou","Jonas_","Laura_xx","Niklas_","Sarah_91","Tim_",
+  "Vanessa_","Kevin_","Melanie_","Dominik_","Christina","Sebastian_","Julia_","Florian_",
+  "Nina_","Patrick_","Leonie_","Marcel_","Diana_","Andreas_","Jessica_","Robin_","Celine_",
+  "Marvin_","Alina_","David_","Franziska","Lukas_","Carina_","Simon_","Nadine_",
+  "Elias_","Chiara_","Moritz_","Elena_","Fabian_","Amelie_","Leon_","Mia_",
+  "Noah_","Emma_","Ben_","Hannah_","Paul_","Lina_","Finn_","Clara_",
+  "xX_Lena_Xx","maxi_2010","jules_","s0phie","tobi_as","anny_","phil_","katha_",
+  "felix_96","marie_ee","jonny_","laura_04","niki_","sari_","timmy_","vanny_",
+  "kev_","mel_","domi_","chris_","jule_","flo_","nini_","pat_","leo_","marci_",
+  "dini_","andy_","jessy_","robi_","celi_","marv_","ali_","dave_","franzi","luki_",
+  "cari_","simi_","nadi_","eli_","chi_","mo_","lena_","mimi_","noa_","emmi_"
+];
+const BOT_CHATS = [
+  "Hi! 👋","Das ist ja geil 😍","Woher kommst du?","Wie heißt du?","So schön 😊",
+  "Bist du neu hier?","LOL 😂","Ich folge dir!","Das sieht super aus","Wie alt bist du?",
+  "Mach weiter so!","🔥🔥🔥","Ich liebe deinen Content","Krass!","Echt jetzt?",
+  "Nice!","Das ist mega","Unglaublich 😮","Bist du immer live?","Wann kommt das nächste Video?",
+  "Du bist sympathisch","Wow 😍","Hey!","Cooler Stream!","Ich schau immer zu",
+  "Grüße aus Berlin 👋","Hallo aus Hamburg!","Servus!","Moin!","Halli hallo"
+];
+const BOT_BADGES = ["VIP","Fan","Stammgast","Mod","Supporter","Early Bird","Top Fan"];
+
+let botTimers = [];
+let botCounter = 0;
+
+function botUid() {
+  botCounter++;
+  return "bot_" + botCounter + "_" + Math.random().toString(36).slice(2,6);
+}
+function pickBotName() {
+  return BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+}
+function pickBotChat() {
+  return BOT_CHATS[Math.floor(Math.random() * BOT_CHATS.length)];
+}
+
+function startBots(roomChannel, isHost) {
+  stopBots();
+  const S = L;
+  if (!S) return;
+
+  // Bot-Viewer hinzufügen
+  const botViewers = [];
+  const numBots = 8 + Math.floor(Math.random() * 15);
+  for (let i = 0; i < numBots; i++) {
+    const bid = botUid();
+    const bname = pickBotName();
+    botViewers.push({uid: bid, handle: bname});
+    setTimeout(() => {
+      if (L !== S) return;
+      set(roomRef("viewers/" + bid, S), bname).catch(() => {});
+      if (isHost) {
+        // Bot-Viewer auch in "tappers" für Match-Punkte wenn Match läuft
+        const m = S.data.match;
+        if (m && Date.now() < m.start + 180000) {
+          set(roomRef("tappers/" + m.start + "/" + bid, S), true).catch(() => {});
+        }
+      }
+    }, 500 + Math.random() * 4000);
+  }
+
+  // Likes: langsam und random
+  const likeInterval = setInterval(() => {
+    if (L !== S || !S.data.info) return;
+    const b = botViewers[Math.floor(Math.random() * botViewers.length)];
+    if (!b) return;
+    const n = 1 + Math.floor(Math.random() * 3);
+    set(roomRef("likes/" + b.uid, S), increment(n)).catch(() => {});
+    // Match-Punkte für Gegner
+    const m = S.data.match;
+    if (m && Date.now() < m.start + 180000 && Math.random() < 0.3) {
+      set(roomRef("tappers/" + m.start + "/" + b.uid, S), true).catch(() => {});
+    }
+  }, 1800 + Math.random() * 2500);
+  botTimers.push(likeInterval);
+
+  // Chat-Nachrichten: langsam
+  const chatInterval = setInterval(() => {
+    if (L !== S || !S.data.info) return;
+    if (Math.random() > 0.45) return;
+    const b = botViewers[Math.floor(Math.random() * botViewers.length)];
+    if (!b) return;
+    const key = push(roomRef("messages", S)).key;
+    set(roomRef("messages/" + key, S), {
+      uid: b.uid, handle: b.handle,
+      text: pickBotChat(),
+      at: serverTimestamp()
+    }).catch(() => {});
+    // Gelegentlich Bot-Viewer Anzahl aufstocken
+    if (Math.random() < 0.15) {
+      const extra = botUid(), ename = pickBotName();
+      botViewers.push({uid: extra, handle: ename});
+      set(roomRef("viewers/" + extra, S), ename).catch(() => {});
+    }
+  }, 3500 + Math.random() * 4000);
+  botTimers.push(chatInterval);
+
+  // Geschenke: sehr langsam, random, nur selten
+  const giftNames = ["Funke", "Mondstein", "Neonfuchs", "Nox-Krone"];
+  const giftWeights = [0.65, 0.2, 0.1, 0.05];
+  const giftInterval = setInterval(() => {
+    if (L !== S || !S.data.info) return;
+    if (Math.random() > 0.25) return;
+    const b = botViewers[Math.floor(Math.random() * botViewers.length)];
+    if (!b) return;
+    // Gewichtet zufällig auswählen
+    const r = Math.random();
+    let acc = 0, chosen = giftNames[0];
+    for (let i = 0; i < giftNames.length; i++) {
+      acc += giftWeights[i];
+      if (r <= acc) { chosen = giftNames[i]; break; }
+    }
+    const prices = {Funke: 1, Mondstein: 3, Neonfuchs: 5, "Nox-Krone": 10};
+    const key = push(roomRef("gifts", S)).key;
+    set(roomRef("gifts/" + key, S), {
+      uid: b.uid, handle: b.handle,
+      name: chosen, price: prices[chosen],
+      at: serverTimestamp()
+    }).catch(() => {});
+    // Match-Punkte für Gegner
+    const m = S.data.match;
+    if (m && Date.now() < m.start + 180000) {
+      set(roomRef("tappers/" + m.start + "/" + b.uid, S), true).catch(() => {});
+    }
+  }, 6000 + Math.random() * 8000);
+  botTimers.push(giftInterval);
+
+  // Match-spezifisch: wenn Match läuft, Punkte für Gegner generieren (falls wir nicht der Gegner sind)
+  const matchCheck = setInterval(() => {
+    if (L !== S) return;
+    const m = S.data.match;
+    if (!m || Date.now() > m.start + 180000) return;
+    // Punkte für den Gegner generieren (falls wir Host sind)
+    if (isHost && m.uid && Math.random() < 0.35) {
+      const b = botViewers[Math.floor(Math.random() * botViewers.length)];
+      if (b) set(roomRef("tappers/" + m.start + "/" + b.uid, S), true).catch(() => {});
+    }
+  }, 2000);
+  botTimers.push(matchCheck);
+}
+
+function stopBots() {
+  botTimers.forEach(t => clearInterval(t));
+  botTimers = [];
+}
+
+/* ========= AUTH & SETUP ========= */
 let authMode="login", registering=false;
 function showAuth(m){
   authMode=m;const reg=m==="register", claimOnly=m==="claim";
@@ -298,7 +448,7 @@ onAuthStateChanged(auth,u=>{
   onValue(ref(db,"wallet1500/"+uid),s=>{if(!s.exists())return set(s.ref,1500).catch(fail);bucks=s.val();render()},fail);
 });
 
-/* Slides: werden nur aktualisiert, nicht neu aufgebaut */
+/* Slides */
 const observer=new IntersectionObserver(es=>es.forEach(e=>{
   const v=e.target.querySelector("video");
   e.target.dataset.seen=e.intersectionRatio>=.6?"1":"";
@@ -527,7 +677,7 @@ $("#edit").onclick=()=>{
   };
 };
 
-/* Musik: Kevin MacLeod, CC BY 4.0 (Namensnennung wird am Video angezeigt) */
+/* Musik */
 const MUSIC_URL="https://incompetech.com/music/royalty-free/mp3-royaltyfree/";
 const TRACKS={carefree:"Carefree",duck:"Fluffing a Duck",monkeys:"Monkeys Spinning Monkeys",snitch:"Sneaky Snitch",riley:"Life of Riley",wallpaper:"Wallpaper",sting:"Pump Sting"};
 const bgm=new Audio();bgm.loop=true;let bgmOwner, song="", orig=true;
@@ -600,7 +750,7 @@ function closePost(){
 }
 $("#post .close").onclick=()=>{if(!$("#publish").disabled){closePost();resume()}};
 
-/* Upload: Cloudinary -> Firebase */
+/* Upload */
 function upload(f){
   return new Promise((ok,no)=>{
     const x=new XMLHttpRequest(), d=new FormData();
@@ -625,8 +775,6 @@ $("#publish").onclick=async()=>{
 };
 
 /* Live mit Agora RTC 4.x */
-/* Temp-Token: gilt nur für diese App ID und den Kanal "demo-channel", bis 24.12.2026 09:43 (MEZ).
-   Ohne Token: AGORA_TOKEN=null setzen und die eigene App ID eintragen. */
 const AGORA_APP_ID="474d7bb3149a4e9eb1ff67145f720e64",
 AGORA_TOKEN="007eJxTYJip+PJj84czhfzhjrNq//lPV/aZvHCV4fllyyav0TG/YLdTgcHE3CTFPCnJ2NDEMtEk1TI1yTAtzczc0MQ0zdzIINXM5GindnZDICODBvdnZiYGRjAE8XkYUlJz83WTMxLz8lJzGBiY4DIsDIYGBoYAAMQkzQ==",
 SDK="https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js";
@@ -649,13 +797,14 @@ function openLive(channel){
   for(const q of ["#hostBar","#fanBar","#chatForm","#score"])$(q).hidden=true;
   $("#goLive").hidden=!L.host;$("#goLive").disabled=false;$("#goLive").textContent="Live starten";
   $("#chat").innerHTML=$("#reqs").innerHTML=$("#stage").innerHTML="";$("#viewers").textContent="0 Zuschauer";$("#mic").textContent="Mikro aus";$("#room").classList.add("open");
+  // Bots starten sobald verbunden
+  if(L.host) startBots(L.ch, true);
 }
 function tile(id){
   let t=$("#stage").querySelector(`[data-t="${id}"]`);
   if(!t){t=document.createElement("div");t.dataset.t=id;$("#stage")[id===L.ch.slice(14)?"prepend":"append"](t)}
   return t;
 }
-/* Nur Personen dieses Raums abonnieren und anzeigen */
 function layout(){
   const S=L;if(!S?.client)return;
   S.queue=S.queue.then(async()=>{
@@ -802,6 +951,7 @@ function unlink(S=L){
   return update(ref(db),u).catch(fail);
 }
 async function endLive(){
+  stopBots();
   const S=L;if(!S)return;L=null;
   S.subs.forEach(f=>f());
   if(S.rec?.state==="recording")await new Promise(ok=>{S.rec.onstop=ok;S.rec.stop()});
