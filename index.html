@@ -90,6 +90,11 @@ label.line{display:flex;justify-content:space-between;align-items:center}label.l
 #stage{position:absolute;inset:0}#lHead{position:absolute;top:calc(var(--t) + 16px);right:14px;display:flex;gap:8px;z-index:5}
 #lHead span{padding:5px 12px;border-radius:9px;font-weight:700;font-size:13px}
 #room .controls{z-index:5}.row input{min-width:0}
+#stage{display:flex;cursor:pointer}#stage.two{top:calc(var(--t) + 96px);bottom:42%}
+#stage>div{flex:1;position:relative;overflow:hidden}
+#score{position:absolute;top:calc(var(--t) + 64px);left:8px;right:8px;z-index:5;display:flex;justify-content:space-between;padding:4px 12px;border-radius:99px;font-weight:700;background:linear-gradient(90deg,#ff2d55 var(--p,50%),#0a84ff var(--p,50%))}
+.heart{position:absolute;z-index:6;fill:#ff2d55;stroke:#ff2d55;pointer-events:none;animation:fly 1s var(--e) forwards}@keyframes fly{to{transform:translateY(-140px);opacity:0}}
+.livecard{display:grid;place-content:center;gap:14px;text-align:center;justify-items:center;background:#000;color:#fff}
 </style>
 </head>
 <body>
@@ -99,7 +104,7 @@ label.line{display:flex;justify-content:space-between;align-items:center}label.l
 </main>
 <section id="profile" class="view off" style="--x:30px">
   <button class="close glass" id="back" aria-label="Zurück" hidden></button>
-  <div class="av" id="pAv"></div><h2 id="pName"></h2><p id="pHandle" style="color:#8e8e93"></p><p id="pBio" style="padding:6px 24px"></p>
+  <div class="av" id="pAv"></div><h2 id="pName"></h2><p id="pHandle" style="color:#8e8e93"></p><p id="pBio" style="padding:6px 24px"></p><p id="pBucks"></p>
   <div class="stats"><div><b id="sFollowing">0</b>Folge ich</div><div><b id="sFollowers">0</b>Follower</div><div><b id="sLikes">0</b>Likes</div></div>
   <button class="btn glass" id="edit">Einstellungen</button><button class="btn glass" id="pFollow" hidden>Folgen</button>
   <div class="tabs" id="tabs"><button class="on" data-t="mine">Videos</button><button data-t="liked">Gefällt mir</button></div>
@@ -133,11 +138,14 @@ label.line{display:flex;justify-content:space-between;align-items:center}label.l
 
 <div class="layer" id="room">
   <div id="stage"></div>
+  <div id="score" hidden></div>
   <div id="lHead"><span style="background:#ff3b30">LIVE</span><span class="glass" id="viewers">0 Zuschauer</span></div>
   <button class="close glass" aria-label="Schließen"></button>
   <div class="controls">
     <div id="chat"></div>
-    <div class="row" id="hostBar"><button class="btn glass" id="mic">Mikro aus</button><button class="btn glass" id="flip">Kamera wechseln</button></div>
+    <div id="reqs" class="row" style="flex-wrap:wrap;justify-content:center"></div>
+    <div class="row" id="hostBar"><button class="btn glass" id="mic">Mikro aus</button><button class="btn glass" id="flip">Kamera</button><button class="btn glass" id="match">Match</button><button class="btn glass" id="drop2">Trennen</button></div>
+    <div class="row" id="fanBar"><button class="btn glass" id="ask">Gast anfragen</button><button class="btn glass" id="gift">Geschenk</button></div>
     <form class="row" id="chatForm" style="width:100%"><input id="chatIn" placeholder="Nachricht" maxlength="200"><button class="btn glass">Senden</button></form>
     <button class="primary" id="goLive">Live starten</button>
   </div>
@@ -177,7 +185,7 @@ const CLOUD_NAME="aptg838c", UPLOAD_PRESET="noxurify_videos";
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signInAnonymously,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getDatabase,ref,onDisconnect,get,runTransaction,onValue,push,set,update,remove,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import {getDatabase,ref,onDisconnect,get,runTransaction,onValue,push,set,update,remove,increment,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getDatabase(app);
 import("https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics.js").then(a=>a.getAnalytics(app)).catch(()=>{});
@@ -272,20 +280,23 @@ onAuthStateChanged(auth,u=>{
   onValue(ref(db,"videos"),s=>{videos=s.val()||{};render()},fail);
   onValue(ref(db,"users/"+uid),s=>{me=s.val()||{};render()},fail);
   watchProfile(uid);
-  onValue(ref(db,"lives"),s=>lives=s.val()||{},fail);
+  let liveKey="";
+  onValue(ref(db,"lives"),s=>{lives=s.val()||{};const k=Object.keys(lives).filter(c=>lives[c].info).join();if(k!==liveKey){liveKey=k;render()}},fail);
+  onValue(ref(db,"wallet/"+uid),s=>{if(!s.exists())return set(s.ref,10).catch(fail);bucks=s.val();render()},fail);
 });
 
 /* Slides: werden nur aktualisiert, nicht neu aufgebaut */
 const observer=new IntersectionObserver(es=>es.forEach(e=>{
   const v=e.target.querySelector("video");
   e.target.dataset.seen=e.intersectionRatio>=.6?"1":"";
-  if(e.target.dataset.seen)start(e.target); else{v.pause();if(bgmOwner===e.target)bgm.pause()}
+  if(e.target.dataset.seen)start(e.target); else{v?.pause();if(bgmOwner===e.target)bgm.pause()}
 }),{threshold:[0,.6]});
 function start(s){
   const box=s.closest("#player")?$("#player"):$("#home");
   const hidden=box.id==="home"?(view!=="home"||$("#player.open,#cam.open,#post.open,#room.open")):!box.classList.contains("open");
   if(hidden)return;
-  const v=s.querySelector("video"), x=videos[s.dataset.id], m=x&&TRACKS[x.music];
+  const v=s.querySelector("video");if(!v)return bgm.pause();
+  const x=videos[s.dataset.id], m=x&&TRACKS[x.music];
   v.muted=muted||!!(m&&!x.orig);
   if(m){if(bgmOwner!==s){bgm.src=MUSIC_URL+encodeURIComponent(m)+".mp3";bgmOwner=s}bgm.muted=muted;bgm.play().catch(()=>{})}else bgm.pause();
   const id=s.dataset.id;
@@ -295,7 +306,26 @@ function start(s){
 const pauseAll=()=>{bgm.pause();$$(".slide video").forEach(v=>v.pause())};
 const resume=()=>$$($("#player.open")?"#player .slide[data-seen='1']":"#feed .slide[data-seen='1']").forEach(start);
 
+function liveSlide(id){
+  const c=id.slice(5), s=document.createElement("article");
+  s.className="slide livecard";s.dataset.id=id;
+  s.innerHTML=`<span class="av">${esc((lives[c].info.handle||"n")[0].toUpperCase())}</span><b>@${esc(lives[c].info.handle)}</b><span style="background:#ff3b30;padding:4px 12px;border-radius:8px">LIVE</span><button class="btn glass">Live beitreten</button>`;
+  s.querySelector(".btn").onclick=()=>{openLive(c);connect()};
+  observer.observe(s);return s;
+}
+const slots={};
+function withLives(ids){
+  const on=Object.entries(lives).filter(([c,l])=>l.info&&l.info.uid!==uid);
+  for(const [c,l] of on){
+    const fan=following()[l.info.uid];
+    if(filter==="follow"&&!fan)continue;
+    const at=fan?0:(slots[c]??=1+Math.floor(Math.random()*4));
+    ids.splice(Math.min(at,ids.length),0,"live:"+c);
+  }
+  return ids;
+}
 function makeSlide(id){
+  if(id.startsWith("live:"))return liveSlide(id);
   const v=videos[id], s=document.createElement("article");
   s.className="slide";s.dataset.id=id;
   s.innerHTML=`<video src="${esc(v.url)}" loop playsinline preload="metadata" muted></video>${icon("play","play")}
@@ -345,8 +375,9 @@ function sync(box,ids){
 function render(){
   const list=sorted().filter(([,v])=>filter==="all"||following()[v.uid]);
   const feed=$("#feed");
-  sync(feed,list.map(x=>x[0]));
-  if(!list.length)feed.innerHTML=`<div class="empty">${filter==="all"?"Noch keine Videos. Tippe auf Plus und poste das erste.":"Du folgst noch niemandem mit Videos. Öffne ein Profil und tippe auf Folgen."}</div>`;
+  const ids=withLives(list.map(x=>x[0]));
+  sync(feed,ids);
+  if(!ids.length)feed.innerHTML=`<div class="empty">${filter==="all"?"Noch keine Videos. Tippe auf Plus und poste das erste.":"Du folgst noch niemandem mit Videos. Öffne ein Profil und tippe auf Folgen."}</div>`;
   const target=viewing||uid, own=target===uid, prof=own?me:other;
   const all=sorted(), mine=all.filter(([,v])=>v.uid===target);
   const h=prof.handle||mine[0]?.[1].handle||"gast_"+target.slice(0,6).toLowerCase(), name=prof.name||h;
@@ -356,7 +387,7 @@ function render(){
   $("#sFollowing").textContent=count(prof.following);
   $("#sLikes").textContent=mine.reduce((n,[,v])=>n+count(v.likes),0);
   $("#back").hidden=$("#tabs [data-t=liked]").hidden=own;
-  $("#edit").hidden=!own;$("#pFollow").hidden=own;
+  $("#edit").hidden=!own;$("#pBucks").textContent=own?bucks+" nxbucks":"";$("#pFollow").hidden=own;
   $("#pFollow").textContent=following()[target]?"Entfolgen":"Folgen";
   const shown=tab==="mine"?mine:all.filter(([,v])=>v.likes?.[uid]);
   const key=shown.map(x=>x[0]).join(), grid=$("#grid");
@@ -586,60 +617,129 @@ $("#publish").onclick=async()=>{
 const AGORA_APP_ID="474d7bb3149a4e9eb1ff67145f720e64",
 AGORA_TOKEN="007eJxTYJip+PJj84czhfzhjrNq//lPV/aZvHCV4fllyyav0TG/YLdTgcHE3CTFPCnJ2NDEMtEk1TI1yTAtzczc0MQ0zdzIINXM5GindnZDICODBvdnZiYGRjAE8XkYUlJz83WTMxLz8lJzGBiY4DIsDIYGBoYAAMQkzQ==",
 SDK="https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js";
-let lives={}, L=null;
+let lives={}, L=null, bucks=10;
+const ROOM=AGORA_TOKEN?"demo-channel":"noxurify_main";
+const GIFTS={Funke:1,Mondstein:3,Neonfuchs:5,"Nox-Krone":10};
 const sdk=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src=SDK;e.onload=ok;e.onerror=()=>{e.remove();no(Error("Live-SDK nicht geladen"))};document.head.append(e)});
+const chOf=id=>"noxurify_live_"+id;
+const roomRef=(k="",S=L)=>ref(db,"lives/"+S.ch+(k&&"/"+k));
+const opponent=()=>{const m=L?.data.match;return m&&lives[chOf(m.uid)]?.info?m:null};
 function liveList(){
   const on=Object.entries(lives).filter(([,l])=>l.info);
   sheet(`<b>Jetzt live</b><div class="list">${on.map(([c,l])=>`<button class="opt" data-c="${esc(c)}">@${esc(l.info.handle)}</button>`).join("")||"Gerade ist niemand live."}</div>`);
   $("#sheet .list").onclick=e=>{const c=e.target.closest("[data-c]")?.dataset.c;if(c){openLive(c);connect()}};
 }
 function openLive(channel){
+  if(L)return;
   closeSheet();pauseAll();
-  const host=!channel;
-  L={host,ch:channel||"noxurify_live_"+uid,subs:[],tracks:[],chunks:[]};
-  $("#hostBar").hidden=$("#chatForm").hidden=true;$("#goLive").hidden=!host;$("#goLive").disabled=false;$("#goLive").textContent="Live starten";
-  $("#chat").innerHTML="";$("#viewers").textContent="0 Zuschauer";$("#mic").textContent="Mikro aus";$("#room").classList.add("open");
+  L={host:!channel,ch:channel||chOf(uid),subs:[],tracks:[],chunks:[],data:{},queue:Promise.resolve()};
+  for(const q of ["#hostBar","#fanBar","#chatForm","#score"])$(q).hidden=true;
+  $("#goLive").hidden=!L.host;$("#goLive").disabled=false;$("#goLive").textContent="Live starten";
+  $("#chat").innerHTML=$("#reqs").innerHTML=$("#stage").innerHTML="";$("#viewers").textContent="0 Zuschauer";$("#mic").textContent="Mikro aus";$("#room").classList.add("open");
+}
+function tile(id){
+  let t=$("#stage").querySelector(`[data-t="${id}"]`);
+  if(!t){t=document.createElement("div");t.dataset.t=id;$("#stage")[id===L.ch.slice(14)?"prepend":"append"](t)}
+  return t;
+}
+/* Nur Personen dieses Raums abonnieren und anzeigen */
+function layout(){
+  const S=L;if(!S?.client)return;
+  S.queue=S.queue.then(async()=>{
+    if(L!==S)return;
+    const want=[S.ch.slice(14),S.data.guest?.uid,opponent()?.uid].filter(Boolean);
+    $$("#stage>div").forEach(t=>{if(!want.includes(t.dataset.t))t.remove()});
+    for(const u of S.client.remoteUsers){
+      if(want.includes(u.uid)){
+        if(u.hasVideo){if(!u.videoTrack)await S.client.subscribe(u,"video");const t=tile(u.uid);if(!t.firstChild)u.videoTrack.play(t)}
+        if(u.hasAudio&&!u.audioTrack){await S.client.subscribe(u,"audio");u.audioTrack.play()}
+      }else if(u.videoTrack||u.audioTrack)await S.client.unsubscribe(u);
+    }
+    if(S.tracks[1]&&want.includes(uid)){const t=tile(uid);if(!t.firstChild)S.tracks[1].play(t)}
+    $("#stage").classList.toggle("two",want.length>1);
+  }).catch(console.error);
+}
+async function publishSelf(S){
+  const t=await AgoraRTC.createMicrophoneAndCameraTracks();
+  if(L!==S)return t.forEach(x=>x.close());
+  S.tracks=t;await S.client.publish(t);
+}
+async function setGuest(S,on){
+  if(on===!!S.guest||S.busy)return;S.busy=true;
+  try{
+    if(on){
+      await S.client.setClientRole("host");await publishSelf(S);S.guest=true;
+      await onDisconnect(roomRef("guest",S)).remove();
+    }else{
+      S.guest=false;await S.client.unpublish();S.tracks.forEach(t=>{t.stop();t.close()});S.tracks=[];
+      await S.client.setClientRole("audience");await onDisconnect(roomRef("guest",S)).cancel();
+    }
+  }catch(e){fail(e);if(on)remove(roomRef("guest",S)).catch(()=>{})}
+  S.busy=false;layout();
+}
+function update_(){
+  const S=L;if(!S)return;const d=S.data, m=opponent(), me_=d.guest?.uid===uid;
+  $("#viewers").textContent=`${count(d.viewers)} Zuschauer · ${Object.values(d.likes||{}).reduce((a,b)=>a+b,0)} Likes`;
+  const lines=[...Object.values(d.messages||{}),...Object.entries(d.gifts||{}).map(([,g])=>({...g,text:`schenkt ${g.name} (${g.price} nxbucks)`}))].sort((a,b)=>a.at-b.at).slice(-6);
+  $("#chat").innerHTML=lines.map(x=>`<p><b>@${esc(x.handle)}</b> ${esc(x.text)}</p>`).join("");
+  $("#hostBar").hidden=!(S.host||me_);$("#fanBar").hidden=S.host||me_;
+  $("#match").hidden=!S.host;$("#drop2").hidden=!(me_||(S.host&&(d.guest||d.match)));
+  if(!S.host)setGuest(S,me_);
+  $("#reqs").innerHTML=S.host?Object.values(d.requests||{}).map(r=>`<button class="btn glass" data-r="${esc(r.uid)}">@${esc(r.handle)}: ${r.type==="match"?"Match":"Gast"} annehmen</button><button class="btn glass" data-no="${esc(r.uid)}">✕</button>`).join(""):"";
+  score();layout();
+}
+function score(){
+  const m=opponent();$("#score").hidden=!m;if(!m)return;
+  const sum=g=>Object.values(g||{}).filter(x=>x.at>=m.start).reduce((a,x)=>a+x.price,0);
+  const a=sum(L.data.gifts), b=sum(lives[chOf(m.uid)].gifts), left=Math.max(0,Math.ceil((m.start+180000-Date.now())/1000));
+  $("#score").style.setProperty("--p",(a+b?Math.min(85,Math.max(15,a/(a+b)*100)):50)+"%");
+  $("#score").innerHTML=`<span>${a}</span><span>${left?Math.floor(left/60)+":"+String(left%60).padStart(2,"0"):a===b?"Unentschieden":a>b?"Gewonnen":"Verloren"}</span><span>${b}</span>`;
 }
 async function connect(){
-  const S=L, path="lives/"+S.ch;
-  if(AGORA_TOKEN&&S.host&&Object.entries(lives).some(([c,l])=>l.info&&c!==S.ch))return toast("Mit dem Temp-Token kann nur einer gleichzeitig live sein.");
+  const S=L;
   $("#goLive").disabled=true;$("#goLive").textContent="Verbinde …";
   try{
     await sdk();if(L!==S)return;
     const c=S.client=AgoraRTC.createClient({mode:"live",codec:"vp8"});
     await c.setClientRole(S.host?"host":"audience");
     AgoraRTC.onAutoplayFailed=()=>toast("Tippe auf den Bildschirm für Ton");
-    c.on("user-published",async(u,type)=>{if("noxurify_live_"+u.uid!==S.ch)return;await c.subscribe(u,type);type==="video"?u.videoTrack.play($("#stage")):u.audioTrack.play()});
-    await c.join(AGORA_APP_ID,AGORA_TOKEN?"demo-channel":S.ch,AGORA_TOKEN,uid);
+    c.on("user-published",layout);c.on("user-unpublished",layout);
+    await c.join(AGORA_APP_ID,ROOM,AGORA_TOKEN,uid);
     if(L!==S)return c.leave();
     if(S.host){
-      const t=await AgoraRTC.createMicrophoneAndCameraTracks();
-      if(L!==S){t.forEach(x=>x.close());return c.leave()}
-      S.tracks=t;t[1].play($("#stage"));await c.publish(t);
-      await remove(ref(db,path+"/messages"));
-      await onDisconnect(ref(db,path+"/info")).remove();
-      await set(ref(db,path+"/info"),{handle:handle(),uid,startedAt:serverTimestamp()});
+      await publishSelf(S);if(L!==S)return;
+      await remove(roomRef());
+      await onDisconnect(roomRef()).remove();
+      await set(roomRef("info"),{handle:handle(),uid,startedAt:serverTimestamp()});
       if(window.MediaRecorder){
         const type=["video/mp4","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));
-        S.rec=new MediaRecorder(new MediaStream(t.map(x=>x.getMediaStreamTrack())),{mimeType:type,videoBitsPerSecond:1500000});
+        S.rec=new MediaRecorder(new MediaStream(S.tracks.map(x=>x.getMediaStreamTrack())),{mimeType:type,videoBitsPerSecond:1500000});
         S.rec.ondataavailable=e=>S.chunks.push(e.data);S.rec.start(1000);
       }
-      $("#hostBar").hidden=false;$("#goLive").textContent="Beenden";$("#goLive").disabled=false;
+      $("#goLive").textContent="Beenden";$("#goLive").disabled=false;
     }else{
-      const me_=ref(db,path+"/viewers/"+uid);
-      await onDisconnect(me_).remove();await set(me_,true);
+      await onDisconnect(roomRef("viewers/"+uid)).remove();await set(roomRef("viewers/"+uid),true);
       $("#goLive").hidden=true;
-      S.subs.push(onValue(ref(db,path+"/info"),s=>{if(!s.exists()){toast("Der Live-Stream ist beendet");endLive()}}));
     }
     if(L!==S)return;
     $("#chatForm").hidden=false;
-    S.subs.push(onValue(ref(db,path+"/viewers"),s=>$("#viewers").textContent=count(s.val())+" Zuschauer",fail));
-    S.subs.push(onValue(ref(db,path+"/messages"),s=>$("#chat").innerHTML=Object.values(s.val()||{}).slice(-6).map(m=>`<p><b>@${esc(m.handle)}</b> ${esc(m.text)}</p>`).join(""),fail));
+    S.subs.push(onValue(roomRef(),s=>{
+      S.data=s.val()||{};
+      if(!S.host&&!S.data.info){toast("Der Live-Stream ist beendet");return endLive()}
+      update_();
+    },fail));
+    const timer=setInterval(()=>{score();const m=S.data.match;if(S.host&&m&&Date.now()>m.start+190000)unlink()},1000);
+    S.subs.push(()=>clearInterval(timer));
   }catch(e){
     console.error(e);if(L!==S)return;
     await endLive();
     toast(/dynamic|token|GATEWAY/i.test(e.message)?"Agora-Token ungültig oder abgelaufen. Erzeuge in der Console einen neuen.":/NotAllowed|PERMISSION/i.test(e.code+e.message)?"Zugriff verweigert. Prüfe Kamera, Mikrofon und Datenbank-Regeln.":"Live fehlgeschlagen: "+(e.code||e.message));
   }
+}
+function unlink(S=L){
+  const m=S.data.match, u={["lives/"+S.ch+"/match"]:null,["lives/"+S.ch+"/guest"]:null};
+  if(m&&lives[chOf(m.uid)]?.match?.uid===uid)u[`lives/${chOf(m.uid)}/match`]=null;
+  return update(ref(db),u).catch(fail);
 }
 async function endLive(){
   const S=L;if(!S)return;L=null;
@@ -647,7 +747,10 @@ async function endLive(){
   if(S.rec?.state==="recording")await new Promise(ok=>{S.rec.onstop=ok;S.rec.stop()});
   for(const t of S.tracks){t.stop();t.close()}
   try{await S.client?.leave()}catch(e){console.error(e)}
-  if(S.client)remove(ref(db,`lives/${S.ch}/${S.host?"info":"viewers/"+uid}`)).catch(()=>{});
+  if(S.client){
+    if(S.host){await unlink(S);remove(roomRef("",S)).catch(()=>{})}
+    else{if(S.guest)remove(roomRef("guest",S)).catch(()=>{});remove(roomRef("viewers/"+uid,S)).catch(()=>{})}
+  }
   $("#stage").innerHTML="";$("#room").classList.remove("open");
   if(S.chunks.length){
     const type=S.rec.mimeType, f=new File(S.chunks,"replay."+(type.includes("mp4")?"mp4":"webm"),{type});
@@ -657,17 +760,62 @@ async function endLive(){
 }
 $("#goLive").onclick=()=>L?.tracks.length?endLive():connect();
 $("#room .close").onclick=endLive;
-$("#mic").onclick=async()=>{const a=L.tracks[0], on=!a.enabled;await a.setEnabled(on);$("#mic").textContent=on?"Mikro aus":"Mikro an"};
+$("#mic").onclick=async()=>{const a=L.tracks[0];if(!a)return;const on=!a.enabled;await a.setEnabled(on);$("#mic").textContent=on?"Mikro aus":"Mikro an"};
 $("#flip").onclick=async()=>{
   try{
-    const cams=await AgoraRTC.getCameras(), t=L.tracks[1];
+    const cams=await AgoraRTC.getCameras();
     if(cams.length<2)return toast("Nur eine Kamera gefunden");
-    L.cam=((L.cam||0)+1)%cams.length;await t.setDevice(cams[L.cam].deviceId);
+    L.cam=((L.cam||0)+1)%cams.length;await L.tracks[1].setDevice(cams[L.cam].deviceId);
   }catch(e){fail(e)}
+};
+/* Likes */
+$("#stage").onclick=e=>{
+  if(!L||$("#chatForm").hidden)return;
+  $("#room").insertAdjacentHTML("beforeend",icon("heart","heart"));
+  const h=$("#room").lastElementChild;h.style.left=e.clientX-13+"px";h.style.top=e.clientY-13+"px";setTimeout(()=>h.remove(),1000);
+  set(roomRef("likes/"+uid),increment(1)).catch(fail);
+};
+/* Gast- und Match-Anfragen */
+$("#ask").onclick=()=>{
+  if(L.data.guest||L.data.match)return toast("Gerade ist kein Platz frei.");
+  set(roomRef("requests/"+uid),{uid,handle:handle(),type:"guest"}).then(()=>toast("Anfrage gesendet")).catch(fail);
+};
+$("#match").onclick=()=>{
+  const on=Object.entries(lives).filter(([c,l])=>c!==L.ch&&l.info&&!l.match&&!l.guest);
+  sheet(`<b>Match anfragen</b><div class="list">${on.map(([c,l])=>`<button class="opt" data-c="${esc(c)}">@${esc(l.info.handle)}</button>`).join("")||"Gerade ist sonst niemand frei."}</div>`);
+  $("#sheet .list").onclick=e=>{
+    const c=e.target.closest("[data-c]")?.dataset.c;if(!c||!L)return;
+    set(ref(db,`lives/${c}/requests/${uid}`),{uid,handle:handle(),type:"match"}).then(()=>{closeSheet();toast("Match-Anfrage gesendet")}).catch(fail);
+  };
+};
+$("#reqs").onclick=e=>{
+  const id=e.target.dataset.r, no=e.target.dataset.no;
+  if(no)return remove(roomRef("requests/"+no)).catch(fail);
+  const r=L.data.requests?.[id];if(!r)return;
+  if(L.data.guest||L.data.match)return toast("Erst trennen, dann annehmen.");
+  const base="lives/"+L.ch+"/", u={[base+"requests/"+id]:null};
+  if(r.type==="guest")u[base+"guest"]={uid:id,handle:r.handle};
+  else{
+    if(!lives[chOf(id)]?.info)return toast("Nicht mehr live.");
+    u[base+"match"]={uid:id,start:serverTimestamp()};
+    u[`lives/${chOf(id)}/match`]={uid,start:serverTimestamp()};
+  }
+  update(ref(db),u).catch(fail);
+};
+$("#drop2").onclick=()=>L.host?unlink():remove(roomRef("guest")).catch(fail);
+/* Geschenke */
+$("#gift").onclick=()=>{
+  sheet(`<b>Geschenke · ${bucks} nxbucks</b><div class="list">${Object.entries(GIFTS).map(([n,p])=>`<button class="opt" data-g="${n}">${icon("heart")}${n}: ${p} nxbucks</button>`).join("")}</div>`);
+  $("#sheet .list").onclick=e=>{
+    const n=e.target.closest("[data-g]")?.dataset.g;if(!n||!L)return;
+    const price=GIFTS[n];if(bucks<price)return toast("Nicht genug nxbucks");
+    const key=push(roomRef("gifts")).key;
+    update(ref(db),{["wallet/"+uid]:bucks-price,[`lives/${L.ch}/gifts/${key}`]:{uid,handle:handle(),name:n,price,at:serverTimestamp()}}).then(()=>{closeSheet();toast(n+" gesendet")}).catch(fail);
+  };
 };
 $("#chatForm").onsubmit=e=>{
   e.preventDefault();const text=$("#chatIn").value.trim();if(!text||!L)return;
-  $("#chatIn").value="";push(ref(db,`lives/${L.ch}/messages`),{uid,handle:handle(),text}).catch(fail);
+  $("#chatIn").value="";push(roomRef("messages"),{uid,handle:handle(),text,at:serverTimestamp()}).catch(fail);
 };
 </script>
 </body>
