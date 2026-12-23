@@ -295,7 +295,7 @@ onAuthStateChanged(auth,u=>{
   watchProfile(uid);
   let liveKey="";
   onValue(ref(db,"lives"),s=>{lives=s.val()||{};const k=Object.keys(lives).filter(c=>lives[c].info).join();if(k!==liveKey){liveKey=k;render()}},fail);
-  onValue(ref(db,"wallet/"+uid),s=>{if(!s.exists())return set(s.ref,10).catch(fail);bucks=s.val();render()},fail);
+  onValue(ref(db,"wallet1500/"+uid),s=>{if(!s.exists())return set(s.ref,1500).catch(fail);bucks=s.val();render()},fail);
 });
 
 /* Slides: werden nur aktualisiert, nicht neu aufgebaut */
@@ -630,7 +630,7 @@ $("#publish").onclick=async()=>{
 const AGORA_APP_ID="474d7bb3149a4e9eb1ff67145f720e64",
 AGORA_TOKEN="007eJxTYJip+PJj84czhfzhjrNq//lPV/aZvHCV4fllyyav0TG/YLdTgcHE3CTFPCnJ2NDEMtEk1TI1yTAtzczc0MQ0zdzIINXM5GindnZDICODBvdnZiYGRjAE8XkYUlJz83WTMxLz8lJzGBiY4DIsDIYGBoYAAMQkzQ==",
 SDK="https://download.agora.io/sdk/release/AgoraRTC_N-4.24.8.js";
-let lives={}, L=null, bucks=10;
+let lives={}, L=null, bucks=1500;
 const ROOM=AGORA_TOKEN?"demo-channel":"noxurify_main";
 const GIFTS={Funke:1,Mondstein:3,Neonfuchs:5,"Nox-Krone":10};
 const sdk=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const e=document.createElement("script");e.src=SDK;e.onload=ok;e.onerror=()=>{e.remove();no(Error("Live-SDK nicht geladen"))};document.head.append(e)});
@@ -872,7 +872,7 @@ $("#gift").onclick=()=>{
     const n=e.target.closest("[data-g]")?.dataset.g;if(!n||!L)return;
     const price=GIFTS[n];if(bucks<price)return toast("Nicht genug nxbucks");
     const key=push(roomRef("gifts")).key;
-    update(ref(db),{["wallet/"+uid]:bucks-price,[`lives/${L.ch}/gifts/${key}`]:{uid,handle:handle(),name:n,price,at:serverTimestamp()}}).then(()=>{closeSheet();toast(n+" gesendet")}).catch(fail);
+    update(ref(db),{["wallet1500/"+uid]:bucks-price,[`lives/${L.ch}/gifts/${key}`]:{uid,handle:handle(),name:n,price,at:serverTimestamp()}}).then(()=>{closeSheet();toast(n+" gesendet")}).catch(fail);
   };
 };
 $("#chatForm").onsubmit=e=>{
